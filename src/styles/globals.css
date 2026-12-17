@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@theme {
+	--font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+
+	--color-apricot: #f2a65a;
+	--color-apricot-deep: #e48f3c;
+	--color-ink: #24170f;
+	--color-ink-2: #4d3a2c;
+	--color-mute: #6b5a4d;
+	--color-ground: #fbf7f1;
+	--color-line: #eee5d9;
+	--color-wash: #fff8f2;
+	--color-stone: #6a6158;
+	--color-stone-bg: #efebe6;
+	--color-sage: #3f6b4b;
+	--color-sage-bar: #4f7a5a;
+	--color-sage-bg: #e5efe5;
+	--color-honey: #85540d;
+	--color-honey-bar: #c58a2c;
+	--color-honey-bg: #fbefd9;
+	--color-tomato: #b5392a;
+	--color-tomato-bg: #fbe4df;
+	--color-sky: #36558f;
+	--color-sky-bg: #e3eaf6;
+
+	--shadow-card:
+		0 1px 0 rgb(36 23 15 / 0.04), 0 18px 40px -18px rgb(96 52 14 / 0.28);
+	--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+	html {
+		background: var(--color-ground);
+		color: var(--color-ink);
+		-webkit-font-smoothing: antialiased;
+		scrollbar-color: #d9cbbb transparent;
+	}
+	::selection {
+		background: var(--color-apricot);
+		color: var(--color-ink);
+	}
+	:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+		border-radius: 6px;
+	}
+	a {
+		text-underline-offset: 3px;
+	}
+	input {
+		caret-color: var(--color-apricot-deep);
+	}
+}

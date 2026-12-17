@@ -1,0 +1,191 @@
+"use client";
+
+import { RotateCw } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import type { Overview } from "~/server/skywatch/types";
+import { ago, count, daysUntil, money, moneyExact, weighted } from "./format";
+import { attention } from "./status";
+
+function greeting(h: number) {
+	if (h < 5) return "Up late?";
+	if (h < 12) return "Good morning.";
+	if (h < 18) return "Good afternoon.";
+	return "Good evening.";
+}
+
+/** One line on what needs you first, in plain words. */
+function nudge(data: Overview) {
+	const top = [...data.programs].sort((a, b) => attention(b) - attention(a))[0];
+	if (!top) return null;
+	if (top.queue?.error) return `${top.name}'s queue couldn't be read.`;
+	const active = top.status === "live" || top.status === "ending";
+	if (active && top.overBudget)
+		return `${top.name} is ${money(-top.headroom)} over budget.`;
+	if (top.queue?.errorCount)
+		return `${top.name} has ${top.queue.errorCount} submission${top.queue.errorCount === 1 ? "" : "s"} stuck on an error.`;
+	if (top.status === "ending" && top.endDate) {
+		const d = daysUntil(top.endDate);
+		return `${top.name} ends in ${d} day${d === 1 ? "" : "s"}.`;
+	}
+	return null;
+}
+
+export function Hero({
+	data,
+	onRefresh,
+	refreshing,
+}: {
+	data: Overview;
+	onRefresh: () => void;
+	refreshing: boolean;
+}) {
+	// Time-of-day and "x min ago" depend on the viewer's clock, so render them after mount.
+	const [now, setNow] = useState<number | null>(null);
+	useEffect(() => {
+		setNow(Date.now());
+		const t = setInterval(() => setNow(Date.now()), 30_000);
+		return () => clearInterval(t);
+	}, []);
+
+	const { programs } = data;
+	const queueWeighted = programs.reduce(
+		(s, p) => s + (p.queue?.pendingWeighted ?? 0),
+		0,
+	);
+	const queued = programs.reduce((s, p) => s + (p.queue?.pendingCount ?? 0), 0);
+	const budget = programs.reduce((s, p) => s + p.budget, 0);
+	const spend = programs.reduce((s, p) => s + p.trueSpend, 0);
+	const headroom = budget - spend;
+	const live = programs.filter(
+		(p) => p.status === "live" || p.status === "ending",
+	).length;
+	const hasQueues = programs.some((p) => p.queue);
+	const line = nudge(data);
+
+	return (
+		<header className="bg-apricot px-5 pb-24 sm:px-10 lg:px-14">
+			<div className="flex h-16 items-center gap-6">
+				<span className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.02em]">
+					<span
+						aria-hidden
+						className="bg-ink size-[18px] rounded-full shadow-[inset_-5px_-4px_0_var(--color-apricot-deep)]"
+					/>
+					skywatch
+				</span>
+				<span className="text-ink-2 hidden text-sm sm:inline">
+					{data.owner.name}’s programs
+				</span>
+				<div className="text-ink-2 ml-auto flex items-center gap-3 text-sm">
+					{data.source === "sample" ? (
+						<span className="bg-ink rounded-full px-3 py-1 font-medium text-[#fff3e6]">
+							Sample data · set AIRTABLE_PAT to go live
+						</span>
+					) : (
+						<span className="flex items-center gap-2">
+							<span aria-hidden className="size-2 rounded-full bg-[#2f6b3f]" />
+							<span className="hidden sm:inline">Synced with Airtable</span>
+							<span suppressHydrationWarning>
+								{now ? ago(data.fetchedAt, now) : ""}
+							</span>
+						</span>
+					)}
+					<button
+						aria-label="Refresh from Airtable"
+						className="hover:bg-ink/10 grid size-8 place-items-center rounded-full transition-colors disabled:opacity-60"
+						disabled={refreshing}
+						onClick={onRefresh}
+						type="button"
+					>
+						<RotateCw
+							className={`size-4 ${refreshing ? "animate-spin" : ""}`}
+							strokeWidth={2.2}
+						/>
+					</button>
+				</div>
+			</div>
+
+			<div className="mt-6 grid items-end gap-x-12 gap-y-8 lg:mt-8 lg:grid-cols-[1fr_auto]">
+				<div>
+					<h1 className="max-w-[760px] text-[clamp(2.25rem,4.6vw,3.5rem)] leading-[1.02] font-bold tracking-[-0.035em] text-balance">
+						<span suppressHydrationWarning>
+							{now ? greeting(new Date(now).getHours()) : "Hello."}
+						</span>{" "}
+						{!hasQueues ? (
+							<>Your programs at a glance.</>
+						) : queueWeighted > 0 ? (
+							<>
+								<span className="bg-ink text-apricot rounded-lg px-2.5">
+									{weighted(queueWeighted)}
+								</span>{" "}
+								weighted projects are waiting on you.
+							</>
+						) : (
+							<>Every queue is clear.</>
+						)}
+					</h1>
+					<p className="text-ink-2 mt-3 text-base">
+						{count(live)} live program{live === 1 ? "" : "s"}
+						{hasQueues && ` · ${count(queued)} submissions in review`}
+						{line && ` · ${line}`}
+					</p>
+				</div>
+
+				<dl className="flex flex-wrap gap-y-5">
+					<Stat
+						label="Total budget"
+						note={`${money(spend)} true spend`}
+						title={moneyExact(budget)}
+						value={money(budget)}
+					/>
+					<Stat
+						label="Your payout (est.)"
+						note={`${weighted(data.owner.weightedTotal)} weighted grants`}
+						title={
+							data.owner.payoutUsd === null
+								? undefined
+								: moneyExact(data.owner.payoutUsd)
+						}
+						value={
+							data.owner.payoutUsd === null ? "—" : money(data.owner.payoutUsd)
+						}
+					/>
+					<Stat
+						label="Headroom"
+						negative={headroom < 0}
+						note={headroom < 0 ? "spent past budget" : "budget not yet spent"}
+						title={moneyExact(headroom)}
+						value={money(headroom)}
+					/>
+				</dl>
+			</div>
+		</header>
+	);
+}
+
+function Stat({
+	label,
+	value,
+	note,
+	title,
+	negative,
+}: {
+	label: string;
+	value: string;
+	note: string;
+	title?: string;
+	negative?: boolean;
+}) {
+	return (
+		<div className="border-ink/25 border-l-[1.5px] px-6 first:border-l-0 first:pl-0 lg:first:border-l-[1.5px] lg:first:pl-6">
+			<dt className="text-ink-2 text-xs font-semibold">{label}</dt>
+			<dd
+				className={`mt-1 text-[2.125rem] leading-[1.1] font-extrabold tracking-[-0.03em] ${negative ? "text-[#8f2a1e]" : ""}`}
+				title={title}
+			>
+				{value}
+			</dd>
+			<dd className="text-ink-2 text-xs">{note}</dd>
+		</div>
+	);
+}

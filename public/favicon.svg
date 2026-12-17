@@ -1,0 +1,6 @@
+<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+	<title>skywatch</title>
+	<rect fill="#f2a65a" height="32" rx="8" width="32" />
+	<circle cx="16" cy="16" fill="#24170f" r="9" />
+	<circle cx="19.5" cy="13" fill="#f2a65a" r="6.2" />
+</svg>
