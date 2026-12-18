@@ -29,8 +29,9 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-	// Everything except sign-in itself, the signed-out page and static files.
+	// Everything except sign-in itself, the cron route (checks its own secret), the
+	// signed-out page and static files.
 	matcher: [
-		"/((?!api/auth/|signed-out|_next/static|_next/image|favicon\\.svg).*)",
+		"/((?!api/auth/|api/cron/|signed-out|_next/static|_next/image|favicon\\.svg).*)",
 	],
 };

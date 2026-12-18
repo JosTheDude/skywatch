@@ -1,5 +1,5 @@
 name = "skywatch"
-main = ".open-next/worker.js"
+main = "worker.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
@@ -10,6 +10,7 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 #   HCA_CLIENT_ID, HCA_CLIENT_SECRET   Hack Club Auth app (openid + email)
 #   SESSION_SECRET      signs the session cookie
 #   SKYWATCH_ALLOWED_EMAILS  comma-separated emails allowed in
+#   CRON_SECRET         lets the cron below call /api/cron/refresh
 
 routes = [{ pattern = "skywatch.barnav.pizza", custom_domain = true }]
 
@@ -21,11 +22,16 @@ binding = "ASSETS"
 binding = "WORKER_SELF_REFERENCE"
 service = "skywatch"
 
-# Per-program settings changed in the app (budget exemptions). Create your own with
+# Per-program settings changed in the app (budget and wp exemptions), the Airtable
+# snapshot and cached table layouts. Create your own with
 # `bunx wrangler kv namespace create skywatch-settings` and put its id here.
 [[kv_namespaces]]
 binding = "SETTINGS"
 id = "b9fbc15b415742d28de1e1714256bd46"
+
+# Rebuild the Airtable snapshot every 5 minutes (worker.ts), so pages never wait on it.
+[triggers]
+crons = ["*/5 * * * *"]
 
 [observability]
 enabled = true

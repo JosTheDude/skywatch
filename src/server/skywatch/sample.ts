@@ -124,6 +124,7 @@ export function sampleOverview(): Overview {
 			status: statusFor(startDate, endDate, now),
 			overBudget: s.spend > budget,
 			exempt: false,
+			wpExempt: false,
 			startDate,
 			endDate,
 			iconUrl: null,

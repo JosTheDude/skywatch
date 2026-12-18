@@ -90,6 +90,7 @@ export async function loadPrograms(
 			status: statusFor(startDate, endDate, now),
 			overBudget: trueSpend > budget + 0.005,
 			exempt: false,
+			wpExempt: false,
 			startDate,
 			endDate,
 			iconUrl: f.str("Icon CDN Link"),

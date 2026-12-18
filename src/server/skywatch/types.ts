@@ -22,6 +22,8 @@ export type Program = {
 	overBudget: boolean;
 	/** Left out of budget totals and never flagged over budget (set in skywatch). */
 	exempt: boolean;
+	/** Left out of weighted-project totals: queue, approved and payout (set in skywatch). */
+	wpExempt: boolean;
 	startDate: string | null;
 	endDate: string | null;
 	/** Airtable's icon, else the best icon found on the program's website. */

@@ -140,24 +140,26 @@ export function ProgramTable({
 
 	const total = rows.reduce(
 		(t, p) => ({
-			queue: t.queue + (p.queue?.pendingWeighted ?? 0),
-			approved: t.approved + p.weighted.total,
+			// Programs left out of wp stay out of the wp totals.
+			queue: t.queue + (p.wpExempt ? 0 : (p.queue?.pendingWeighted ?? 0)),
+			approved: t.approved + (p.wpExempt ? 0 : p.weighted.total),
 			// Exempt programs stay out of the money totals.
 			spend: t.spend + (p.exempt ? 0 : p.trueSpend),
 			budget: t.budget + (p.exempt ? 0 : p.budget),
 			exempt: t.exempt + (p.exempt ? 1 : 0),
+			wpExempt: t.wpExempt + (p.wpExempt ? 1 : 0),
 		}),
-		{ queue: 0, approved: 0, spend: 0, budget: 0, exempt: 0 },
+		{ queue: 0, approved: 0, spend: 0, budget: 0, exempt: 0, wpExempt: 0 },
 	);
 
 	// Exempting updates the page straight away, then saves; a failed save puts it back.
 	const utils = api.useUtils();
 	const exemptMutation = api.dashboard.setExempt.useMutation({
-		onMutate: async ({ programId, exempt }) => {
+		onMutate: async ({ programId, from = "budget", exempt }) => {
 			await utils.dashboard.overview.cancel();
 			const before = utils.dashboard.overview.getData({});
 			utils.dashboard.overview.setData({}, (d) =>
-				withExempt(d, programId, exempt),
+				withExempt(d, programId, from, exempt),
 			);
 			return { before };
 		},
@@ -165,8 +167,8 @@ export function ProgramTable({
 			if (ctx?.before) utils.dashboard.overview.setData({}, ctx.before);
 		},
 	});
-	const setExempt = (programId: string, exempt: boolean) =>
-		exemptMutation.mutate({ programId, exempt });
+	const setExempt: OnExempt = (programId, from, exempt) =>
+		exemptMutation.mutate({ programId, from, exempt });
 
 	return (
 		<section
@@ -323,6 +325,12 @@ export function ProgramTable({
 											· {count(total.exempt)} exempt
 										</span>
 									)}
+									{total.wpExempt > 0 && (
+										<span className="text-mute font-medium">
+											{" "}
+											· {count(total.wpExempt)} not in wp
+										</span>
+									)}
 								</td>
 								<td />
 								<td />
@@ -366,7 +374,7 @@ function Row({
 	p: Program;
 	open: boolean;
 	onToggle: () => void;
-	onExempt: (programId: string, exempt: boolean) => void;
+	onExempt: OnExempt;
 	axis: ReturnType<typeof useAxis>;
 	maxQueue: number;
 	index: number;
@@ -422,6 +430,9 @@ function Row({
 							<Pill className="bg-tomato-bg text-tomato">Over budget</Pill>
 						)}
 						{p.exempt && <Pill className="bg-stone-bg text-stone">Exempt</Pill>}
+						{p.wpExempt && (
+							<Pill className="bg-stone-bg text-stone">Not in wp</Pill>
+						)}
 					</div>
 				</td>
 				<td className="px-4">
@@ -451,7 +462,10 @@ function Row({
 						/>
 					</div>
 				</td>
-				<td className="px-4 text-right">
+				<td
+					className={`px-4 text-right transition-opacity duration-300 ${p.wpExempt ? "opacity-55" : ""}`}
+					title={p.wpExempt ? "Not counted in your wp totals" : undefined}
+				>
 					{p.queue ? (
 						p.queue.error ? (
 							<span
@@ -488,7 +502,10 @@ function Row({
 						</span>
 					)}
 				</td>
-				<td className="px-4 text-right">
+				<td
+					className={`px-4 text-right transition-opacity duration-300 ${p.wpExempt ? "opacity-55" : ""}`}
+					title={p.wpExempt ? "Not counted in your wp totals" : undefined}
+				>
 					<div className="font-semibold">{weighted(p.weighted.total)}</div>
 					<div className="text-mute text-xs">
 						{p.weighted.thisMonth > 0
@@ -561,7 +578,7 @@ function Detail({
 }: {
 	p: Program;
 	hidden: boolean;
-	onExempt: (programId: string, exempt: boolean) => void;
+	onExempt: OnExempt;
 }) {
 	const q = p.queue;
 	const facts: [string, string][] = [];
@@ -616,7 +633,20 @@ function Detail({
 				))}
 			</dl>
 			<div className="ml-auto flex flex-wrap items-center gap-2">
-				<ExemptSwitch exempt={p.exempt} onChange={(v) => onExempt(p.id, v)} />
+				<ExemptSwitch
+					exempt={p.exempt}
+					label="Count in my budget"
+					offTitle="Exempt: left out of your budget totals and never flagged over budget"
+					onChange={(v) => onExempt(p.id, "budget", v)}
+					onTitle="Counted in your budget totals"
+				/>
+				<ExemptSwitch
+					exempt={p.wpExempt}
+					label="Count in my wp"
+					offTitle="Left out of your queue, approved and payout wp totals"
+					onChange={(v) => onExempt(p.id, "wp", v)}
+					onTitle="Counted in your wp totals"
+				/>
 				{links
 					.filter((l): l is [string, string] => !!l[1])
 					.map(([label, href]) => (
@@ -671,12 +701,24 @@ function Logo({
 	);
 }
 
-/** "Count in my budget" switch. Off means exempt. */
+type OnExempt = (
+	programId: string,
+	from: "budget" | "wp",
+	exempt: boolean,
+) => void;
+
+/** "Count in my …" switch. Off means exempt. */
 function ExemptSwitch({
 	exempt,
+	label,
+	onTitle,
+	offTitle,
 	onChange,
 }: {
 	exempt: boolean;
+	label: string;
+	onTitle: string;
+	offTitle: string;
 	onChange: (exempt: boolean) => void;
 }) {
 	return (
@@ -688,11 +730,7 @@ function ExemptSwitch({
 				onChange(!exempt);
 			}}
 			role="switch"
-			title={
-				exempt
-					? "Exempt: left out of your budget totals and never flagged over budget"
-					: "Counted in your budget totals"
-			}
+			title={exempt ? offTitle : onTitle}
 			type="button"
 		>
 			<span
@@ -703,7 +741,7 @@ function ExemptSwitch({
 					className={`ease-out-expo bg-surface absolute top-0.5 left-0.5 size-4 rounded-full shadow-sm transition-transform duration-300 ${exempt ? "" : "translate-x-4"}`}
 				/>
 			</span>
-			Count in my budget
+			{label}
 		</button>
 	);
 }
@@ -711,19 +749,22 @@ function ExemptSwitch({
 function withExempt(
 	data: Overview | undefined,
 	programId: string,
+	from: "budget" | "wp",
 	exempt: boolean,
 ): Overview | undefined {
 	if (!data) return data;
 	return {
 		...data,
 		programs: data.programs.map((p) =>
-			p.id === programId
-				? {
-						...p,
-						exempt,
-						overBudget: !exempt && p.trueSpend > p.budget + 0.005,
-					}
-				: p,
+			p.id !== programId
+				? p
+				: from === "wp"
+					? { ...p, wpExempt: exempt }
+					: {
+							...p,
+							exempt,
+							overBudget: !exempt && p.trueSpend > p.budget + 0.005,
+						},
 		),
 	};
 }

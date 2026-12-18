@@ -1,25 +1,22 @@
 "use client";
 
-import { useState } from "react";
-
 import { api } from "~/trpc/react";
 import { Hero } from "./hero";
 import { ProgramTable } from "./program-table";
 
 export function OverviewScreen() {
-	const [data] = api.dashboard.overview.useSuspenseQuery({});
+	// The snapshot is rebuilt every 5 minutes; checking it each minute is one KV read,
+	// and changed figures count up to their new values.
+	const [data] = api.dashboard.overview.useSuspenseQuery(
+		{},
+		{ refetchInterval: 60_000, refetchOnWindowFocus: true },
+	);
 	const utils = api.useUtils();
-	const [refreshing, setRefreshing] = useState(false);
-
-	async function refresh() {
-		setRefreshing(true);
-		try {
-			const next = await utils.dashboard.overview.fetch({ fresh: true });
-			utils.dashboard.overview.setData({}, next);
-		} finally {
-			setRefreshing(false);
-		}
-	}
+	const refresher = api.dashboard.refresh.useMutation({
+		onSuccess: (next) => utils.dashboard.overview.setData({}, next),
+	});
+	const refresh = () => refresher.mutate();
+	const refreshing = refresher.isPending;
 
 	return (
 		<main>

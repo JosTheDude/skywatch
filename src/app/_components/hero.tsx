@@ -32,6 +32,22 @@ function nudge(data: Overview) {
 	return null;
 }
 
+/**
+ * Airtable's payout and grant totals, minus programs left out of wp. The payout is
+ * scaled by the share of grants that remain, so it stays an estimate.
+ */
+function payoutFor(owner: Overview["owner"], programs: Overview["programs"]) {
+	const leftOut = programs
+		.filter((p) => p.wpExempt)
+		.reduce((s, p) => s + p.weighted.total, 0);
+	const grants = Math.max(0, owner.weightedTotal - leftOut);
+	const payout =
+		owner.payoutUsd === null || owner.weightedTotal <= 0
+			? owner.payoutUsd
+			: owner.payoutUsd * (grants / owner.weightedTotal);
+	return { grants, payout };
+}
+
 export function Hero({
 	data,
 	onRefresh,
@@ -50,11 +66,15 @@ export function Hero({
 	}, []);
 
 	const { programs } = data;
-	const queueWeighted = programs.reduce(
+	// Programs left out of wp stay out of the queue headline and the payout estimate.
+	const inWp = programs.filter((p) => !p.wpExempt);
+	const queueWeighted = inWp.reduce(
 		(s, p) => s + (p.queue?.pendingWeighted ?? 0),
 		0,
 	);
-	const queued = programs.reduce((s, p) => s + (p.queue?.pendingCount ?? 0), 0);
+	const queued = inWp.reduce((s, p) => s + (p.queue?.pendingCount ?? 0), 0);
+	const wpLeftOut = programs.length - inWp.length;
+	const { grants, payout } = payoutFor(data.owner, programs);
 	// Exempt programs stay out of every budget figure.
 	const counted = programs.filter((p) => !p.exempt);
 	const exemptCount = programs.length - counted.length;
@@ -86,12 +106,21 @@ export function Hero({
 							Sample data · set AIRTABLE_PAT to go live
 						</span>
 					) : (
-						<span className="flex items-center gap-2">
-							<span aria-hidden className="bg-live size-2 rounded-full" />
-							<span className="hidden sm:inline">Synced with Airtable</span>
-							<span suppressHydrationWarning>
-								{now ? ago(data.fetchedAt, now) : ""}
-							</span>
+						<span aria-live="polite" className="flex items-center gap-2">
+							<span
+								aria-hidden
+								className={`bg-live size-2 rounded-full ${refreshing ? "motion-safe:animate-pulse" : ""}`}
+							/>
+							{refreshing ? (
+								<span>Reading Airtable…</span>
+							) : (
+								<>
+									<span className="hidden sm:inline">Synced with Airtable</span>
+									<span suppressHydrationWarning>
+										{now ? ago(data.fetchedAt, now) : ""}
+									</span>
+								</>
+							)}
 						</span>
 					)}
 					<button
@@ -161,13 +190,9 @@ export function Hero({
 						format={money}
 						index={4}
 						label="Your payout (est.)"
-						note={`${weighted(data.owner.weightedTotal)} weighted grants`}
-						title={
-							data.owner.payoutUsd === null
-								? undefined
-								: moneyExact(data.owner.payoutUsd)
-						}
-						value={data.owner.payoutUsd}
+						note={`${weighted(grants)} weighted grants${wpLeftOut ? ` · ${wpLeftOut} not counted` : ""}`}
+						title={payout === null ? undefined : moneyExact(payout)}
+						value={payout}
 					/>
 					<Stat
 						format={money}

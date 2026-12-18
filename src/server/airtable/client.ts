@@ -34,7 +34,24 @@ type ListOptions = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * The PAT is limited to one request per second, so every request in this isolate waits
+ * its turn. A 429 means Airtable has locked us out for 30 seconds.
+ */
+const GAP_MS = 1050;
+const LOCKOUT_MS = 30_000;
+let nextSlot = 0;
+
+async function turn() {
+	const now = Date.now();
+	const at = Math.max(now, nextSlot);
+	nextSlot = at + GAP_MS;
+	if (at > now) await sleep(at - now);
+}
+
 export function createAirtable(pat: string) {
+	let sent = 0;
+
 	async function request<T>(
 		path: string,
 		params?: URLSearchParams,
@@ -42,12 +59,13 @@ export function createAirtable(pat: string) {
 		const qs = params?.toString();
 		const url = `${API}/${path}${qs ? `?${qs}` : ""}`;
 		for (let attempt = 0; ; attempt++) {
+			await turn();
+			sent++;
 			const res = await fetch(url, {
 				headers: { Authorization: `Bearer ${pat}` },
 			});
-			// Airtable allows 5 requests per second per base; back off and retry.
-			if (res.status === 429 && attempt < 3) {
-				await sleep(1100 * (attempt + 1));
+			if (res.status === 429 && attempt < 1) {
+				nextSlot = Math.max(nextSlot, Date.now() + LOCKOUT_MS);
 				continue;
 			}
 			if (!res.ok) {
@@ -110,7 +128,10 @@ export function createAirtable(pat: string) {
 		return res.tables;
 	}
 
-	return { listRecords, getRecord, listTables };
+	/** Requests sent so far by this client. */
+	const requests = () => sent;
+
+	return { listRecords, getRecord, listTables, requests };
 }
 
 export type Airtable = ReturnType<typeof createAirtable>;
