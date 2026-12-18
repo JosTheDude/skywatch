@@ -18,7 +18,7 @@ export async function middleware(req: NextRequest) {
 		req.cookies.get(SESSION_COOKIE)?.value,
 		cfg.sessionSecret,
 	);
-	if (session && cfg.allowed.includes(session.email))
+	if (session && (!cfg.allowed.length || cfg.allowed.includes(session.email)))
 		return NextResponse.next();
 
 	if (isApi)

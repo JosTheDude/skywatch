@@ -4,7 +4,8 @@ import {
 	authConfig,
 	callbackUrl,
 	FLOW_COOKIE,
-	HCA,
+	NAVAUTH,
+	resourceFor,
 	safeNext,
 } from "~/server/auth/config";
 import { pkceChallenge, randomToken, seal } from "~/server/auth/seal";
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
 	const verifier = randomToken(48);
 	const next = safeNext(req.nextUrl.searchParams.get("next"));
 
-	const url = new URL(HCA.authorize);
+	const url = new URL(NAVAUTH.authorize);
 	url.search = new URLSearchParams({
 		response_type: "code",
 		client_id: cfg.clientId,
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest) {
 		nonce,
 		code_challenge: await pkceChallenge(verifier),
 		code_challenge_method: "S256",
+		resource: resourceFor(req.url),
 	}).toString();
 
 	const res = NextResponse.redirect(url);

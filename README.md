@@ -2,7 +2,7 @@
 
 A dashboard for Hack Club YSWS program managers: every program you run in one table, with live status, weighted projects waiting for review, budget, true spend and estimated income.
 
-It reads the Hack Club Airtable (read-only), signs you in with [Hack Club Auth](https://auth.hackclub.com), and runs on Cloudflare Workers.
+It reads the Hack Club Airtable (read-only), signs you in with [Navauth](https://auth.barnav.pizza), and runs on Cloudflare Workers.
 
 Built with the [T3 stack](https://create.t3.gg) (Next.js, tRPC, Tailwind) and [OpenNext](https://opennext.js.org/cloudflare).
 
@@ -21,11 +21,13 @@ cp .env.example .env   # fill in your Airtable token and IDs
 bun run dev            # move .env out of the project before deploying (see Deploy)
 ```
 
-With no `AIRTABLE_PAT` set, skywatch shows sample data so you can try the UI right away. Without the Hack Club Auth settings, local dev runs without sign-in. `.env.example` explains each variable.
+With no `AIRTABLE_PAT` set, skywatch shows sample data so you can try the UI right away. Without the Navauth settings, local dev runs without sign-in. `.env.example` explains each variable.
 
 ## Sign-in
 
-skywatch only lets in the emails in `SKYWATCH_ALLOWED_EMAILS`, checked against a verified email from Hack Club Auth. In Hack Club Auth's developer settings, make an app with scopes `openid` and `email`, and add `https://<your domain>/api/auth/callback` as a redirect URI (plus `http://localhost:3200/api/auth/callback` for local dev, with `SKYWATCH_URL=http://localhost:3200`).
+skywatch signs in through [Navauth](https://auth.barnav.pizza) and only lets in Navauth admins. It asks for an access token for its own origin (the `resource`) and checks the role claim in it, verifying both tokens (EdDSA) in the Worker. `SKYWATCH_ALLOWED_EMAILS` optionally narrows that to specific admins.
+
+In Navauth's admin page, register a confidential app with scopes `openid` and `email`, redirect URL `https://<your domain>/api/auth/callback` (plus `http://localhost:3200/api/auth/callback` for local dev, with `SKYWATCH_URL=http://localhost:3200`), and API resource `https://<your domain>`. To use another Navauth instance, set `NAVAUTH_ISSUER`.
 
 ## Deploy
 
@@ -33,10 +35,10 @@ skywatch only lets in the emails in `SKYWATCH_ALLOWED_EMAILS`, checked against a
 bunx wrangler secret put AIRTABLE_PAT
 bunx wrangler secret put SKYWATCH_AUTHOR_ID
 bunx wrangler secret put SKYWATCH_QUEUES
-bunx wrangler secret put HCA_CLIENT_ID
-bunx wrangler secret put HCA_CLIENT_SECRET
+bunx wrangler secret put NAVAUTH_CLIENT_ID
+bunx wrangler secret put NAVAUTH_CLIENT_SECRET
 bunx wrangler secret put SESSION_SECRET
-bunx wrangler secret put SKYWATCH_ALLOWED_EMAILS
+bunx wrangler secret put CRON_SECRET
 bun run deploy
 ```
 

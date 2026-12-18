@@ -5,14 +5,15 @@ import {
 	authConfig,
 	callbackUrl,
 	FLOW_COOKIE,
-	HCA,
+	NAVAUTH,
+	resourceFor,
 	SESSION_COOKIE,
 	SESSION_DAYS,
 	safeNext,
 } from "~/server/auth/config";
 import { seal, unseal } from "~/server/auth/seal";
 
-const jwks = createRemoteJWKSet(new URL(HCA.jwks));
+const jwks = createRemoteJWKSet(new URL(NAVAUTH.jwks));
 
 function signedOut(req: NextRequest, reason: string) {
 	const url = new URL("/signed-out", req.url);
@@ -47,45 +48,67 @@ export async function GET(req: NextRequest) {
 	if (!flow || !code || params.get("state") !== flow.state)
 		return signedOut(req, "expired");
 
-	const tokenRes = await fetch(HCA.token, {
+	if (params.get("iss") && params.get("iss") !== NAVAUTH.issuer)
+		return signedOut(req, "failed");
+
+	const resource = resourceFor(req.url);
+	const tokenRes = await fetch(NAVAUTH.token, {
 		method: "POST",
 		headers: {
 			"content-type": "application/x-www-form-urlencoded",
 			accept: "application/json",
+			authorization: `Basic ${btoa(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`)}`,
 		},
 		body: new URLSearchParams({
 			grant_type: "authorization_code",
 			code,
 			redirect_uri: callbackUrl(req.url),
-			client_id: cfg.clientId,
-			client_secret: cfg.clientSecret,
 			code_verifier: flow.verifier,
+			resource,
 		}),
 	});
 	if (!tokenRes.ok) {
-		console.error("hack club auth token exchange failed", tokenRes.status);
+		console.error("navauth token exchange failed", tokenRes.status);
 		return signedOut(req, "failed");
 	}
-	const { id_token } = (await tokenRes.json()) as { id_token?: string };
-	if (!id_token) return signedOut(req, "failed");
+	const { id_token, access_token } = (await tokenRes.json()) as {
+		id_token?: string;
+		access_token?: string;
+	};
+	if (!id_token || !access_token) return signedOut(req, "failed");
 
 	let email: string;
 	try {
-		const { payload } = await jwtVerify(id_token, jwks, {
-			issuer: HCA.issuer,
+		// Who: the ID token (audience = our client ID, nonce from our flow cookie).
+		const id = await jwtVerify(id_token, jwks, {
+			issuer: NAVAUTH.issuer,
 			audience: cfg.clientId,
-			algorithms: ["RS256"],
+			algorithms: ["EdDSA"],
 		});
-		if (payload.nonce !== flow.nonce) return signedOut(req, "failed");
-		if (typeof payload.email !== "string" || payload.email_verified === false)
+		if (id.payload.nonce !== flow.nonce) return signedOut(req, "failed");
+		if (
+			typeof id.payload.email !== "string" ||
+			id.payload.email_verified !== true
+		)
 			return signedOut(req, "denied");
-		email = payload.email.toLowerCase();
+		// Allowed in: the access token for our own origin, carrying the Navauth role.
+		const at = await jwtVerify(access_token, jwks, {
+			issuer: NAVAUTH.issuer,
+			audience: resource,
+			algorithms: ["EdDSA"],
+			typ: "at+jwt",
+		});
+		if (at.payload.sub !== id.payload.sub) return signedOut(req, "failed");
+		email = id.payload.email.toLowerCase();
+		if (at.payload[NAVAUTH.roleClaim] !== "admin")
+			return signedOut(req, "denied");
 	} catch (err) {
-		console.error("hack club auth id token rejected", err);
+		console.error("navauth token rejected", err);
 		return signedOut(req, "failed");
 	}
 
-	if (!cfg.allowed.includes(email)) return signedOut(req, "denied");
+	if (cfg.allowed.length && !cfg.allowed.includes(email))
+		return signedOut(req, "denied");
 
 	const res = NextResponse.redirect(new URL(safeNext(flow.next), req.url));
 	res.cookies.delete({ name: FLOW_COOKIE, path: "/api/auth" });

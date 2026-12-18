@@ -7,9 +7,9 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 #   AIRTABLE_PAT        Airtable token (data.records:read, schema.bases:read)
 #   SKYWATCH_AUTHOR_ID  your YSWS Authors record (rec…)
 #   SKYWATCH_QUEUES     JSON map of program name to its YSWS base ID
-#   HCA_CLIENT_ID, HCA_CLIENT_SECRET   Hack Club Auth app (openid + email)
+#   NAVAUTH_CLIENT_ID, NAVAUTH_CLIENT_SECRET   skywatch's app in Navauth (openid + email)
 #   SESSION_SECRET      signs the session cookie
-#   SKYWATCH_ALLOWED_EMAILS  comma-separated emails allowed in
+#   SKYWATCH_ALLOWED_EMAILS  optional: only these Navauth admins (default: every admin)
 #   CRON_SECRET         lets the cron below call /api/cron/refresh
 
 routes = [{ pattern = "skywatch.barnav.pizza", custom_domain = true }]

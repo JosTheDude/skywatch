@@ -1,7 +1,7 @@
 const MESSAGES: Record<string, { title: string; body: string }> = {
 	denied: {
 		title: "That account can’t open skywatch.",
-		body: "You signed in with Hack Club Auth, but this email isn’t on skywatch’s allowlist.",
+		body: "skywatch is only open to Navauth admins.",
 	},
 	cancelled: {
 		title: "Sign-in was cancelled.",
@@ -13,7 +13,7 @@ const MESSAGES: Record<string, { title: string; body: string }> = {
 	},
 	failed: {
 		title: "Sign-in didn’t go through.",
-		body: "Hack Club Auth didn’t confirm who you are. Try again in a moment.",
+		body: "Navauth didn’t confirm who you are. Try again in a moment.",
 	},
 };
 
@@ -25,7 +25,7 @@ export default async function SignedOut({
 	const { reason } = await searchParams;
 	const msg = (reason && MESSAGES[reason]) || {
 		title: "You’re signed out.",
-		body: "Sign in with Hack Club Auth to see your programs.",
+		body: "Sign in with Navauth to see your programs.",
 	};
 	return (
 		<main className="bg-header min-h-screen px-5 py-16 sm:px-14">
@@ -38,7 +38,7 @@ export default async function SignedOut({
 				className="bg-ink text-paper mt-8 inline-block rounded-full px-5 py-2.5 font-semibold transition-opacity hover:opacity-90"
 				href="/api/auth/login"
 			>
-				Sign in with Hack Club Auth
+				Sign in with Navauth
 			</a>
 		</main>
 	);
