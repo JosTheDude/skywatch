@@ -3,7 +3,8 @@
 import { ChevronDown, ExternalLink, Search, TriangleAlert } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 
-import type { Program } from "~/server/skywatch/types";
+import type { Overview, Program } from "~/server/skywatch/types";
+import { api } from "~/trpc/react";
 import {
 	count,
 	day,
@@ -14,6 +15,7 @@ import {
 	percent,
 	weighted,
 } from "./format";
+import { CountUp, delay } from "./motion";
 import { attention, inSegment, SEGMENTS, type Segment, STATUS } from "./status";
 
 type Sort = "attention" | "queue" | "budget" | "ending" | "name";
@@ -140,21 +142,44 @@ export function ProgramTable({
 		(t, p) => ({
 			queue: t.queue + (p.queue?.pendingWeighted ?? 0),
 			approved: t.approved + p.weighted.total,
-			spend: t.spend + p.trueSpend,
-			budget: t.budget + p.budget,
+			// Exempt programs stay out of the money totals.
+			spend: t.spend + (p.exempt ? 0 : p.trueSpend),
+			budget: t.budget + (p.exempt ? 0 : p.budget),
+			exempt: t.exempt + (p.exempt ? 1 : 0),
 		}),
-		{ queue: 0, approved: 0, spend: 0, budget: 0 },
+		{ queue: 0, approved: 0, spend: 0, budget: 0, exempt: 0 },
 	);
 
+	// Exempting updates the page straight away, then saves; a failed save puts it back.
+	const utils = api.useUtils();
+	const exemptMutation = api.dashboard.setExempt.useMutation({
+		onMutate: async ({ programId, exempt }) => {
+			await utils.dashboard.overview.cancel();
+			const before = utils.dashboard.overview.getData({});
+			utils.dashboard.overview.setData({}, (d) =>
+				withExempt(d, programId, exempt),
+			);
+			return { before };
+		},
+		onError: (_e, _v, ctx) => {
+			if (ctx?.before) utils.dashboard.overview.setData({}, ctx.before);
+		},
+	});
+	const setExempt = (programId: string, exempt: boolean) =>
+		exemptMutation.mutate({ programId, exempt });
+
 	return (
-		<section className="shadow-card mx-3 -mt-16 mb-12 overflow-hidden rounded-2xl bg-white sm:mx-6 lg:mx-10">
+		<section
+			className="shadow-card bg-surface motion-safe:animate-rise mx-3 -mt-16 mb-12 overflow-hidden rounded-2xl sm:mx-6 lg:mx-10"
+			style={delay(3, 60)}
+		>
 			<div className="border-line flex flex-wrap items-center gap-2 border-b px-4 py-3.5 sm:px-5">
 				<fieldset className="bg-stone-bg flex rounded-[10px] border-0 p-[3px]">
 					<legend className="sr-only">Show programs</legend>
 					{SEGMENTS.map((s) => (
 						<button
 							aria-pressed={segment === s.id}
-							className="text-ink-2 hover:text-ink aria-pressed:text-ink rounded-lg px-3 py-1.5 font-medium transition-colors aria-pressed:bg-white aria-pressed:shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
+							className="text-ink-2 hover:text-ink aria-pressed:text-ink aria-pressed:bg-surface rounded-lg px-3 py-1.5 font-medium transition-colors aria-pressed:shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
 							key={s.id}
 							onClick={() => setSegment(s.id)}
 							type="button"
@@ -168,7 +193,7 @@ export function ProgramTable({
 					<span className="sr-only">Search programs</span>
 					<Search className="text-mute pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
 					<input
-						className="border-line placeholder:text-mute focus:border-apricot-deep w-full rounded-[10px] border bg-white py-2 pr-3 pl-9 focus:outline-none"
+						className="border-line placeholder:text-mute focus:border-apricot-deep bg-surface w-full rounded-[10px] border py-2 pr-3 pl-9 focus:outline-none"
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder="Search programs"
 						type="search"
@@ -191,6 +216,11 @@ export function ProgramTable({
 				</label>
 			</div>
 
+			{exemptMutation.error && (
+				<p className="border-line bg-tomato-bg text-tomato border-b px-5 py-2.5 text-sm">
+					Couldn’t save that change: {exemptMutation.error.message}
+				</p>
+			)}
 			{warnings.length > 0 && (
 				<ul className="border-line bg-honey-bg/60 text-honey border-b px-5 py-2.5 text-sm">
 					{warnings.map((w) => (
@@ -256,7 +286,11 @@ export function ProgramTable({
 									</div>
 								</th>
 								<th className="px-4 text-right font-semibold">In queue</th>
-								<th className="px-4 text-right font-semibold">Approved, wtd</th>
+								<th className="px-4 text-right font-semibold">
+									<abbr className="no-underline" title="weighted projects">
+										Approved, wp
+									</abbr>
+								</th>
 								<th className="px-4 font-semibold">Budget used</th>
 								<th className="px-4 text-right font-semibold">Headroom</th>
 								<th className="w-12 pr-4">
@@ -264,12 +298,15 @@ export function ProgramTable({
 								</th>
 							</tr>
 						</thead>
-						<tbody>
-							{rows.map((p) => (
+						{/* Keyed by segment so switching tabs replays the entrance. */}
+						<tbody key={segment}>
+							{rows.map((p, i) => (
 								<Row
 									axis={axis}
+									index={i}
 									key={p.id}
 									maxQueue={maxQueue}
+									onExempt={setExempt}
 									onToggle={() => toggle(p.id)}
 									open={open.has(p.id)}
 									p={p}
@@ -277,26 +314,35 @@ export function ProgramTable({
 							))}
 						</tbody>
 						<tfoot>
-							<tr className="bg-[#fcfaf7] font-bold">
+							<tr className="bg-surface-2 font-bold">
 								<td className="py-3.5 pr-4 pl-5">
 									{count(rows.length)} program{rows.length === 1 ? "" : "s"}
+									{total.exempt > 0 && (
+										<span className="text-mute font-medium">
+											{" "}
+											· {count(total.exempt)} exempt
+										</span>
+									)}
 								</td>
 								<td />
 								<td />
-								<td className="px-4 text-right">{weighted(total.queue)} wtd</td>
 								<td className="px-4 text-right">
-									{weighted(total.approved)} wtd
+									<CountUp format={weighted} value={total.queue} /> wp
+								</td>
+								<td className="px-4 text-right">
+									<CountUp format={weighted} value={total.approved} /> wp
 								</td>
 								<td
 									className="px-4"
-									title={`${moneyExact(total.spend)} of ${moneyExact(total.budget)}`}
+									title={`${moneyExact(total.spend)} of ${moneyExact(total.budget)}${total.exempt ? ", exempt programs not counted" : ""}`}
 								>
-									{money(total.spend)} of {money(total.budget)}
+									<CountUp format={money} value={total.spend} /> of{" "}
+									<CountUp format={money} value={total.budget} />
 								</td>
 								<td
-									className={`px-4 text-right ${total.budget - total.spend < 0 ? "text-tomato" : ""}`}
+									className={`px-4 text-right transition-colors ${total.budget - total.spend < 0 ? "text-tomato" : ""}`}
 								>
-									{money(total.budget - total.spend)}
+									<CountUp format={money} value={total.budget - total.spend} />
 								</td>
 								<td />
 							</tr>
@@ -312,14 +358,18 @@ function Row({
 	p,
 	open,
 	onToggle,
+	onExempt,
 	axis,
 	maxQueue,
+	index,
 }: {
 	p: Program;
 	open: boolean;
 	onToggle: () => void;
+	onExempt: (programId: string, exempt: boolean) => void;
 	axis: ReturnType<typeof useAxis>;
 	maxQueue: number;
+	index: number;
 }) {
 	const st = STATUS[p.status];
 	const share = used(p);
@@ -331,26 +381,19 @@ function Row({
 	return (
 		<Fragment>
 			<tr
-				className={`border-line hover:bg-wash cursor-pointer transition-colors ${open ? "bg-wash" : "border-b"}`}
+				className={`border-line hover:bg-wash motion-safe:animate-rise cursor-pointer transition-colors ${open ? "bg-wash" : "border-b"}`}
 				onClick={onToggle}
+				style={delay(index, 35)}
 			>
 				<td className="py-3 pr-4 pl-5">
 					<div className="flex items-center gap-3">
-						{p.iconUrl ? (
-							// biome-ignore lint/performance/noImgElement: tiny remote icons; next/image needs a loader on Workers
-							<img
-								alt=""
-								className="size-8 rounded-[9px] object-cover"
-								src={p.iconUrl}
-							/>
-						) : (
-							<span
-								aria-hidden
-								className={`grid size-8 place-items-center rounded-[9px] font-bold text-white ${over && p.status !== "ended" ? "bg-tomato" : st.avatar}`}
-							>
-								{p.name.slice(0, 1).toUpperCase()}
-							</span>
-						)}
+						<Logo
+							fallbackClass={
+								over && p.status !== "ended" ? "bg-tomato" : st.avatar
+							}
+							name={p.name}
+							src={p.iconUrl}
+						/>
 						<div>
 							<button
 								aria-controls={detailId}
@@ -378,6 +421,7 @@ function Row({
 						{over && (
 							<Pill className="bg-tomato-bg text-tomato">Over budget</Pill>
 						)}
+						{p.exempt && <Pill className="bg-stone-bg text-stone">Exempt</Pill>}
 					</div>
 				</td>
 				<td className="px-4">
@@ -392,8 +436,9 @@ function Row({
 					>
 						{start !== null && (
 							<span
-								className={`absolute top-[8px] h-2 rounded ${p.status === "upcoming" ? "bg-sky-bg outline-sky outline-[1.5px] outline-dashed" : over && p.status !== "ended" ? "bg-tomato" : st.bar}`}
+								className={`ease-out-expo motion-safe:animate-grow absolute top-[8px] h-2 origin-left rounded transition-colors duration-500 ${p.status === "upcoming" ? "bg-sky-bg outline-sky outline-[1.5px] outline-dashed" : over && p.status !== "ended" ? "bg-tomato" : st.bar}`}
 								style={{
+									...delay(index + 2, 35),
 									left: `${axis.pos(start)}%`,
 									width: `${Math.max(1.5, axis.pos(end ?? start + DAY) - axis.pos(start))}%`,
 								}}
@@ -422,11 +467,12 @@ function Row({
 								<span className="text-base font-bold">
 									{weighted(p.queue.pendingWeighted)}
 								</span>
-								<span className="text-mute ml-1 text-xs">wtd</span>
+								<span className="text-mute ml-1 text-xs">wp</span>
 								<div className="bg-stone-bg mt-1 ml-auto h-1 w-[90px] rounded-sm">
 									<div
-										className="bg-ink h-full rounded-sm"
+										className="bg-ink ease-out-expo motion-safe:animate-grow h-full origin-left rounded-sm transition-[width] duration-700"
 										style={{
+											...delay(index + 2, 35),
 											width: `${(p.queue.pendingWeighted / maxQueue) * 100}%`,
 										}}
 									/>
@@ -452,13 +498,16 @@ function Row({
 				</td>
 				<td className="px-4">
 					<div
-						className="w-[190px]"
-						title={`${moneyExact(p.trueSpend)} of ${moneyExact(p.budget)}`}
+						className={`w-[190px] transition-opacity duration-300 ${p.exempt ? "opacity-55" : ""}`}
+						title={`${moneyExact(p.trueSpend)} of ${moneyExact(p.budget)}${p.exempt ? ", exempt: not in your totals" : ""}`}
 					>
 						<div className="bg-stone-bg h-2 rounded">
 							<div
-								className={`h-full rounded ${over ? "bg-tomato" : p.status === "ended" ? STATUS.ended.bar : share > 0.85 ? "bg-honey-bar" : "bg-sage-bar"}`}
-								style={{ width: `${Math.min(1, share) * 100}%` }}
+								className={`ease-out-expo motion-safe:animate-grow h-full origin-left rounded transition-[width,background-color] duration-700 ${p.exempt ? "bg-stone-bar" : over ? "bg-tomato" : p.status === "ended" ? STATUS.ended.bar : share > 0.85 ? "bg-honey-bar" : "bg-sage-bar"}`}
+								style={{
+									...delay(index + 3, 35),
+									width: `${Math.min(1, share) * 100}%`,
+								}}
 							/>
 						</div>
 						<div className="text-mute mt-1.5 flex justify-between text-xs">
@@ -466,13 +515,17 @@ function Row({
 								{money(p.trueSpend)} of {money(p.budget)}
 							</span>
 							<span className={over ? "text-tomato font-bold" : ""}>
-								{Number.isFinite(share) ? percent(share) : "—"}
+								{p.exempt
+									? "not counted"
+									: Number.isFinite(share)
+										? percent(share)
+										: "—"}
 							</span>
 						</div>
 					</div>
 				</td>
 				<td
-					className={`px-4 text-right font-medium ${p.headroom < 0 ? "text-tomato font-bold" : ""}`}
+					className={`px-4 text-right font-medium transition-colors ${p.exempt ? "text-mute" : p.headroom < 0 ? "text-tomato font-bold" : ""}`}
 				>
 					{money(p.headroom)}
 				</td>
@@ -489,8 +542,10 @@ function Row({
 						className="ease-out-expo grid transition-[grid-template-rows] duration-300"
 						style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
 					>
-						<div className="overflow-hidden">
-							<Detail hidden={!open} p={p} />
+						<div
+							className={`overflow-hidden transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`}
+						>
+							<Detail hidden={!open} onExempt={onExempt} p={p} />
 						</div>
 					</div>
 				</td>
@@ -499,7 +554,15 @@ function Row({
 	);
 }
 
-function Detail({ p, hidden }: { p: Program; hidden: boolean }) {
+function Detail({
+	p,
+	hidden,
+	onExempt,
+}: {
+	p: Program;
+	hidden: boolean;
+	onExempt: (programId: string, exempt: boolean) => void;
+}) {
 	const q = p.queue;
 	const facts: [string, string][] = [];
 	if (q && !q.error) {
@@ -510,8 +573,8 @@ function Detail({ p, hidden }: { p: Program; hidden: boolean }) {
 		]);
 		if (q.errorCount) facts.push(["Stuck on an error", count(q.errorCount)]);
 	}
-	facts.push(["Approved this month", `${weighted(p.weighted.thisMonth)} wtd`]);
-	facts.push(["Last 7 days", `${weighted(p.weighted.last7Days)} wtd`]);
+	facts.push(["Approved this month", `${weighted(p.weighted.thisMonth)} wp`]);
+	facts.push(["Last 7 days", `${weighted(p.weighted.last7Days)} wp`]);
 	facts.push(["Unique shippers", count(p.uniqueShippers)]);
 	facts.push([
 		"NPS",
@@ -552,12 +615,13 @@ function Detail({ p, hidden }: { p: Program; hidden: boolean }) {
 					</div>
 				))}
 			</dl>
-			<div className="ml-auto flex flex-wrap gap-2">
+			<div className="ml-auto flex flex-wrap items-center gap-2">
+				<ExemptSwitch exempt={p.exempt} onChange={(v) => onExempt(p.id, v)} />
 				{links
 					.filter((l): l is [string, string] => !!l[1])
 					.map(([label, href]) => (
 						<a
-							className="border-line hover:border-ink/30 inline-flex items-center gap-1.5 rounded-[9px] border bg-white px-3 py-1.5 text-[13px] font-semibold transition-colors"
+							className="border-line hover:border-ink/30 bg-surface inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-[13px] font-semibold transition-colors"
 							href={href}
 							key={label}
 							onClick={(e) => e.stopPropagation()}
@@ -571,6 +635,97 @@ function Detail({ p, hidden }: { p: Program; hidden: boolean }) {
 			</div>
 		</div>
 	);
+}
+
+/** Program logo on a light tile (logos assume a light page); the initial if it won't load. */
+function Logo({
+	src,
+	name,
+	fallbackClass,
+}: {
+	src: string | null;
+	name: string;
+	fallbackClass: string;
+}) {
+	const [failed, setFailed] = useState(false);
+	if (src && !failed)
+		return (
+			// biome-ignore lint/performance/noImgElement: remote icons from program sites; next/image needs a loader on Workers
+			<img
+				alt=""
+				className="ring-line motion-safe:animate-fade size-8 shrink-0 rounded-[9px] bg-white object-contain p-[3px] ring-1"
+				decoding="async"
+				loading="lazy"
+				onError={() => setFailed(true)}
+				referrerPolicy="no-referrer"
+				src={src}
+			/>
+		);
+	return (
+		<span
+			aria-hidden
+			className={`grid size-8 shrink-0 place-items-center rounded-[9px] font-bold text-white transition-colors duration-500 ${fallbackClass}`}
+		>
+			{name.slice(0, 1).toUpperCase()}
+		</span>
+	);
+}
+
+/** "Count in my budget" switch. Off means exempt. */
+function ExemptSwitch({
+	exempt,
+	onChange,
+}: {
+	exempt: boolean;
+	onChange: (exempt: boolean) => void;
+}) {
+	return (
+		<button
+			aria-checked={!exempt}
+			className="hover:bg-ink/5 mr-2 inline-flex items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-[13px] font-semibold transition-colors"
+			onClick={(e) => {
+				e.stopPropagation();
+				onChange(!exempt);
+			}}
+			role="switch"
+			title={
+				exempt
+					? "Exempt: left out of your budget totals and never flagged over budget"
+					: "Counted in your budget totals"
+			}
+			type="button"
+		>
+			<span
+				aria-hidden
+				className={`relative h-5 w-9 rounded-full transition-colors duration-300 ${exempt ? "bg-stone-bar" : "bg-sage-bar"}`}
+			>
+				<span
+					className={`ease-out-expo bg-surface absolute top-0.5 left-0.5 size-4 rounded-full shadow-sm transition-transform duration-300 ${exempt ? "" : "translate-x-4"}`}
+				/>
+			</span>
+			Count in my budget
+		</button>
+	);
+}
+
+function withExempt(
+	data: Overview | undefined,
+	programId: string,
+	exempt: boolean,
+): Overview | undefined {
+	if (!data) return data;
+	return {
+		...data,
+		programs: data.programs.map((p) =>
+			p.id === programId
+				? {
+						...p,
+						exempt,
+						overBudget: !exempt && p.trueSpend > p.budget + 0.005,
+					}
+				: p,
+		),
+	};
 }
 
 function Pill({

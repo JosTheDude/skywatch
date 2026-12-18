@@ -25,13 +25,13 @@ export const STATUS: Record<
 	ended: {
 		label: "Ended",
 		pill: "bg-stone-bg text-stone",
-		bar: "bg-[#b9b0a6]",
+		bar: "bg-stone-bar",
 		avatar: "bg-stone",
 	},
 	unscheduled: {
 		label: "No dates",
 		pill: "bg-stone-bg text-stone",
-		bar: "bg-[#b9b0a6]",
+		bar: "bg-stone-bar",
 		avatar: "bg-stone",
 	},
 };

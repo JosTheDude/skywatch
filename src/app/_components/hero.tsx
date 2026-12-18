@@ -1,10 +1,11 @@
 "use client";
 
-import { RotateCw } from "lucide-react";
+import { LogOut, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { Overview } from "~/server/skywatch/types";
 import { ago, count, daysUntil, money, moneyExact, weighted } from "./format";
+import { CountUp, delay } from "./motion";
 import { attention } from "./status";
 
 function greeting(h: number) {
@@ -54,8 +55,11 @@ export function Hero({
 		0,
 	);
 	const queued = programs.reduce((s, p) => s + (p.queue?.pendingCount ?? 0), 0);
-	const budget = programs.reduce((s, p) => s + p.budget, 0);
-	const spend = programs.reduce((s, p) => s + p.trueSpend, 0);
+	// Exempt programs stay out of every budget figure.
+	const counted = programs.filter((p) => !p.exempt);
+	const exemptCount = programs.length - counted.length;
+	const budget = counted.reduce((s, p) => s + p.budget, 0);
+	const spend = counted.reduce((s, p) => s + p.trueSpend, 0);
 	const headroom = budget - spend;
 	const live = programs.filter(
 		(p) => p.status === "live" || p.status === "ending",
@@ -64,7 +68,7 @@ export function Hero({
 	const line = nudge(data);
 
 	return (
-		<header className="bg-apricot px-5 pb-24 sm:px-10 lg:px-14">
+		<header className="bg-header px-5 pb-24 sm:px-10 lg:px-14">
 			<div className="flex h-16 items-center gap-6">
 				<span className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.02em]">
 					<span
@@ -78,12 +82,12 @@ export function Hero({
 				</span>
 				<div className="text-ink-2 ml-auto flex items-center gap-3 text-sm">
 					{data.source === "sample" ? (
-						<span className="bg-ink rounded-full px-3 py-1 font-medium text-[#fff3e6]">
+						<span className="bg-ink text-paper rounded-full px-3 py-1 font-medium">
 							Sample data · set AIRTABLE_PAT to go live
 						</span>
 					) : (
 						<span className="flex items-center gap-2">
-							<span aria-hidden className="size-2 rounded-full bg-[#2f6b3f]" />
+							<span aria-hidden className="bg-live size-2 rounded-full" />
 							<span className="hidden sm:inline">Synced with Airtable</span>
 							<span suppressHydrationWarning>
 								{now ? ago(data.fetchedAt, now) : ""}
@@ -102,12 +106,22 @@ export function Hero({
 							strokeWidth={2.2}
 						/>
 					</button>
+					<form action="/api/auth/logout" method="post">
+						<button
+							aria-label="Sign out"
+							className="hover:bg-ink/10 grid size-8 place-items-center rounded-full transition-colors"
+							title="Sign out"
+							type="submit"
+						>
+							<LogOut className="size-4" strokeWidth={2.2} />
+						</button>
+					</form>
 				</div>
 			</div>
 
 			<div className="mt-6 grid items-end gap-x-12 gap-y-8 lg:mt-8 lg:grid-cols-[1fr_auto]">
 				<div>
-					<h1 className="max-w-[760px] text-[clamp(2.25rem,4.6vw,3.5rem)] leading-[1.02] font-bold tracking-[-0.035em] text-balance">
+					<h1 className="motion-safe:animate-rise max-w-[760px] text-[clamp(2.25rem,4.6vw,3.5rem)] leading-[1.02] font-bold tracking-[-0.035em] text-balance">
 						<span suppressHydrationWarning>
 							{now ? greeting(new Date(now).getHours()) : "Hello."}
 						</span>{" "}
@@ -115,8 +129,8 @@ export function Hero({
 							<>Your programs at a glance.</>
 						) : queueWeighted > 0 ? (
 							<>
-								<span className="bg-ink text-apricot rounded-lg px-2.5">
-									{weighted(queueWeighted)}
+								<span className="bg-chip text-chip-ink inline-block rounded-lg px-2.5 tabular-nums">
+									<CountUp format={weighted} value={queueWeighted} />
 								</span>{" "}
 								weighted projects are waiting on you.
 							</>
@@ -124,7 +138,10 @@ export function Hero({
 							<>Every queue is clear.</>
 						)}
 					</h1>
-					<p className="text-ink-2 mt-3 text-base">
+					<p
+						className="text-ink-2 motion-safe:animate-rise mt-3 text-base"
+						style={delay(2)}
+					>
 						{count(live)} live program{live === 1 ? "" : "s"}
 						{hasQueues && ` · ${count(queued)} submissions in review`}
 						{line && ` · ${line}`}
@@ -133,12 +150,16 @@ export function Hero({
 
 				<dl className="flex flex-wrap gap-y-5">
 					<Stat
+						format={money}
+						index={3}
 						label="Total budget"
-						note={`${money(spend)} true spend`}
+						note={`${money(spend)} true spend${exemptCount ? ` · ${exemptCount} exempt` : ""}`}
 						title={moneyExact(budget)}
-						value={money(budget)}
+						value={budget}
 					/>
 					<Stat
+						format={money}
+						index={4}
 						label="Your payout (est.)"
 						note={`${weighted(data.owner.weightedTotal)} weighted grants`}
 						title={
@@ -146,16 +167,16 @@ export function Hero({
 								? undefined
 								: moneyExact(data.owner.payoutUsd)
 						}
-						value={
-							data.owner.payoutUsd === null ? "—" : money(data.owner.payoutUsd)
-						}
+						value={data.owner.payoutUsd}
 					/>
 					<Stat
+						format={money}
+						index={5}
 						label="Headroom"
 						negative={headroom < 0}
 						note={headroom < 0 ? "spent past budget" : "budget not yet spent"}
 						title={moneyExact(headroom)}
-						value={money(headroom)}
+						value={headroom}
 					/>
 				</dl>
 			</div>
@@ -166,24 +187,31 @@ export function Hero({
 function Stat({
 	label,
 	value,
+	format,
 	note,
 	title,
 	negative,
+	index,
 }: {
 	label: string;
-	value: string;
+	value: number | null;
+	format: (n: number) => string;
 	note: string;
 	title?: string;
 	negative?: boolean;
+	index: number;
 }) {
 	return (
-		<div className="border-ink/25 border-l-[1.5px] px-6 first:border-l-0 first:pl-0 lg:first:border-l-[1.5px] lg:first:pl-6">
+		<div
+			className="border-ink/25 motion-safe:animate-rise border-l-[1.5px] px-6 first:border-l-0 first:pl-0 lg:first:border-l-[1.5px] lg:first:pl-6"
+			style={delay(index, 60)}
+		>
 			<dt className="text-ink-2 text-xs font-semibold">{label}</dt>
 			<dd
-				className={`mt-1 text-[2.125rem] leading-[1.1] font-extrabold tracking-[-0.03em] ${negative ? "text-[#8f2a1e]" : ""}`}
+				className={`mt-1 text-[2.125rem] leading-[1.1] font-extrabold tracking-[-0.03em] ${negative ? "text-loss" : ""}`}
 				title={title}
 			>
-				{value}
+				{value === null ? "—" : <CountUp format={format} value={value} />}
 			</dd>
 			<dd className="text-ink-2 text-xs">{note}</dd>
 		</div>

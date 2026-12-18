@@ -89,6 +89,7 @@ export async function loadPrograms(
 			name: f.str("Name") ?? "Untitled program",
 			status: statusFor(startDate, endDate, now),
 			overBudget: trueSpend > budget + 0.005,
+			exempt: false,
 			startDate,
 			endDate,
 			iconUrl: f.str("Icon CDN Link"),

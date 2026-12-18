@@ -3,9 +3,11 @@ import "server-only";
 import { env } from "~/env";
 import { createAirtable } from "../airtable/client";
 import { norm } from "../airtable/fields";
+import { logoFor } from "./logos";
 import { loadPrograms } from "./programs";
 import { loadQueue, parseQueueConfig } from "./queues";
 import { sampleOverview } from "./sample";
+import { readSettings } from "./settings";
 import type { Overview, Program } from "./types";
 
 const TTL_MS = 5 * 60_000;
@@ -15,7 +17,27 @@ const MIN_REFRESH_MS = 30_000;
 // reloads and keeps us under Airtable's 5 req/s per base.
 let cached: { at: number; value: Promise<Overview> } | null = null;
 
-export function getOverview({ fresh = false } = {}): Promise<Overview> {
+/** Airtable data (cached) with skywatch's own settings applied on top (read every time). */
+export async function getOverview({ fresh = false } = {}): Promise<Overview> {
+	const [data, settings] = await Promise.all([
+		getAirtableOverview({ fresh }),
+		readSettings(),
+	]);
+	const exempt = new Set(settings.exempt);
+	return {
+		...data,
+		programs: data.programs.map((p) =>
+			exempt.has(p.id) ? { ...p, exempt: true, overBudget: false } : p,
+		),
+	};
+}
+
+/** Drop the cached Airtable data, so the next read is fresh. */
+export function clearOverviewCache() {
+	cached = null;
+}
+
+function getAirtableOverview({ fresh = false } = {}): Promise<Overview> {
 	const now = Date.now();
 	if (cached) {
 		const age = now - cached.at;
@@ -51,15 +73,17 @@ async function build(): Promise<Overview> {
 	// Program bases are separate rate-limit buckets, so these can run together.
 	const withQueues: Program[] = await Promise.all(
 		programs.map(async (p) => {
+			const iconUrl = p.iconUrl ?? (await logoFor(p.links.website));
 			const src = sources.get(norm(p.name));
-			if (!src) return { ...p, queue: null };
+			if (!src) return { ...p, iconUrl, queue: null };
 			try {
-				return { ...p, queue: await loadQueue(at, src) };
+				return { ...p, iconUrl, queue: await loadQueue(at, src) };
 			} catch (e) {
 				const message = e instanceof Error ? e.message : String(e);
 				warnings.push(`${p.name} queue: ${message}`);
 				return {
 					...p,
+					iconUrl,
 					queue: {
 						pendingCount: 0,
 						pendingWeighted: 0,

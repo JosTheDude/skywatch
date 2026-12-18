@@ -123,6 +123,7 @@ export function sampleOverview(): Overview {
 			name: s.name,
 			status: statusFor(startDate, endDate, now),
 			overBudget: s.spend > budget,
+			exempt: false,
 			startDate,
 			endDate,
 			iconUrl: null,

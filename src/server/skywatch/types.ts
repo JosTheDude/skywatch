@@ -18,9 +18,13 @@ export type Program = {
 	id: string;
 	name: string;
 	status: ProgramStatus;
+	/** Spent past budget. Always false for exempt programs. */
 	overBudget: boolean;
+	/** Left out of budget totals and never flagged over budget (set in skywatch). */
+	exempt: boolean;
 	startDate: string | null;
 	endDate: string | null;
+	/** Airtable's icon, else the best icon found on the program's website. */
 	iconUrl: string | null;
 	weighted: { total: number; thisMonth: number; last7Days: number };
 	uniqueShippers: number;

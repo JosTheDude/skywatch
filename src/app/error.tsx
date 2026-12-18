@@ -8,7 +8,7 @@ export default function ErrorPage({
 	reset: () => void;
 }) {
 	return (
-		<main className="bg-apricot min-h-screen px-5 py-16 sm:px-14">
+		<main className="bg-header min-h-screen px-5 py-16 sm:px-14">
 			<p className="text-xl font-extrabold tracking-[-0.02em]">skywatch</p>
 			<h1 className="mt-10 max-w-[680px] text-[clamp(2rem,4vw,3rem)] leading-[1.05] font-bold tracking-[-0.03em]">
 				Couldn’t load your programs from Airtable.
@@ -20,7 +20,7 @@ export default function ErrorPage({
 				is your YSWS Authors record.
 			</p>
 			<button
-				className="bg-ink mt-8 rounded-full px-5 py-2.5 font-semibold text-[#fff3e6] transition-opacity hover:opacity-90"
+				className="bg-ink text-paper mt-8 rounded-full px-5 py-2.5 font-semibold transition-opacity hover:opacity-90"
 				onClick={reset}
 				type="button"
 			>

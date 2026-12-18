@@ -32,7 +32,7 @@ export function OverviewScreen() {
 export function OverviewSkeleton() {
 	return (
 		<main aria-busy="true" aria-label="Loading your programs">
-			<header className="bg-apricot px-5 pb-24 sm:px-10 lg:px-14">
+			<header className="bg-header px-5 pb-24 sm:px-10 lg:px-14">
 				<div className="flex h-16 items-center text-xl font-extrabold tracking-[-0.02em]">
 					skywatch
 				</div>
@@ -40,7 +40,7 @@ export function OverviewSkeleton() {
 				<div className="bg-ink/10 mt-3 h-12 max-w-[460px] animate-pulse rounded-lg" />
 				<div className="bg-ink/10 mt-4 h-5 max-w-[320px] animate-pulse rounded" />
 			</header>
-			<section className="shadow-card mx-3 -mt-16 overflow-hidden rounded-2xl bg-white sm:mx-6 lg:mx-10">
+			<section className="shadow-card bg-surface mx-3 -mt-16 overflow-hidden rounded-2xl sm:mx-6 lg:mx-10">
 				<div className="border-line h-[62px] border-b" />
 				{[0, 1, 2, 3, 4].map((i) => (
 					<div

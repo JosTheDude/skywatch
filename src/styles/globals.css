@@ -3,15 +3,33 @@
 @theme {
 	--font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
 
+	/* Brand */
 	--color-apricot: #f2a65a;
 	--color-apricot-deep: #e48f3c;
+
+	/* Surfaces */
+	--color-header: #f2a65a;
+	--color-ground: #fbf7f1;
+	--color-surface: #ffffff;
+	--color-surface-2: #fcfaf7;
+	--color-wash: #fff8f2;
+	--color-line: #eee5d9;
+
+	/* Text. `paper` is text set on an `ink` fill. */
 	--color-ink: #24170f;
 	--color-ink-2: #4d3a2c;
 	--color-mute: #6b5a4d;
-	--color-ground: #fbf7f1;
-	--color-line: #eee5d9;
-	--color-wash: #fff8f2;
+	--color-paper: #fff3e6;
+
+	/* The queue chip in the headline */
+	--color-chip: #24170f;
+	--color-chip-ink: #f2a65a;
+	/* A negative figure on the header */
+	--color-loss: #8f2a1e;
+
+	/* States */
 	--color-stone: #6a6158;
+	--color-stone-bar: #b9b0a6;
 	--color-stone-bg: #efebe6;
 	--color-sage: #3f6b4b;
 	--color-sage-bar: #4f7a5a;
@@ -23,22 +41,87 @@
 	--color-tomato-bg: #fbe4df;
 	--color-sky: #36558f;
 	--color-sky-bg: #e3eaf6;
+	--color-live: #2f6b3f;
 
 	--shadow-card:
 		0 1px 0 rgb(36 23 15 / 0.04), 0 18px 40px -18px rgb(96 52 14 / 0.28);
 	--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+	--animate-rise: rise 0.7s var(--ease-out-expo) both;
+	--animate-grow: grow 0.9s var(--ease-out-expo) both;
+	--animate-fade: fade 0.4s ease-out both;
+}
+
+/* Dark mode follows the system setting. Every utility reads these variables. */
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-header: #2a1c12;
+		--color-ground: #15100c;
+		--color-surface: #1d1611;
+		--color-surface-2: #221a14;
+		--color-wash: #261d16;
+		--color-line: #352a21;
+
+		--color-ink: #f6eadb;
+		--color-ink-2: #d6c3ae;
+		--color-mute: #a69280;
+		--color-paper: #1d1611;
+
+		--color-chip: #f2a65a;
+		--color-chip-ink: #24170f;
+		--color-loss: #ff9c86;
+
+		--color-stone: #b8ada1;
+		--color-stone-bar: #5f564d;
+		--color-stone-bg: #2b231c;
+		--color-sage: #9fd0ab;
+		--color-sage-bar: #5e9a6b;
+		--color-sage-bg: #1e2d21;
+		--color-honey: #f0c27a;
+		--color-honey-bar: #c99033;
+		--color-honey-bg: #33260f;
+		--color-tomato: #f2735f;
+		--color-tomato-bg: #3a1c15;
+		--color-sky: #8fb0ea;
+		--color-sky-bg: #1c2638;
+		--color-live: #7fd394;
+
+		--shadow-card:
+			0 1px 0 rgb(0 0 0 / 0.35), 0 24px 48px -20px rgb(0 0 0 / 0.7);
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+
+@keyframes grow {
+	from {
+		transform: scaleX(0);
+	}
+}
+
+@keyframes fade {
+	from {
+		opacity: 0;
+	}
 }
 
 @layer base {
 	html {
+		color-scheme: light dark;
 		background: var(--color-ground);
 		color: var(--color-ink);
 		-webkit-font-smoothing: antialiased;
-		scrollbar-color: #d9cbbb transparent;
+		scrollbar-color: var(--color-stone-bar) transparent;
 	}
+	/* Ink on paper works on the apricot header, the table and dark mode alike. */
 	::selection {
-		background: var(--color-apricot);
-		color: var(--color-ink);
+		background: var(--color-ink);
+		color: var(--color-paper);
 	}
 	:focus-visible {
 		outline: 2px solid var(--color-ink);
@@ -50,5 +133,14 @@
 	}
 	input {
 		caret-color: var(--color-apricot-deep);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		::before,
+		::after {
+			animation-duration: 1ms !important;
+			animation-delay: 0ms !important;
+			transition-duration: 1ms !important;
+		}
 	}
 }

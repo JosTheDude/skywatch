@@ -13,7 +13,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-	themeColor: "#f2a65a",
+	themeColor: [
+		{ media: "(prefers-color-scheme: light)", color: "#f2a65a" },
+		{ media: "(prefers-color-scheme: dark)", color: "#2a1c12" },
+	],
+	colorScheme: "light dark",
 };
 
 const schibsted = Schibsted_Grotesk({
