@@ -32,7 +32,7 @@ export function parseQueueConfig(raw: string | undefined): {
 	const sources = new Map<string, QueueSource>();
 	if (!raw) return { sources, error: null };
 	try {
-		const parsed = z.record(queueSource).parse(JSON.parse(raw));
+		const parsed = z.record(z.string(), queueSource).parse(JSON.parse(raw));
 		for (const [name, v] of Object.entries(parsed))
 			sources.set(norm(name), typeof v === "string" ? { baseId: v } : v);
 		return { sources, error: null };
